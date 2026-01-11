@@ -3,159 +3,485 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Monitoring Sensor Ultrasonik</title>
+    <title>Smart Pill Reminder</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
 </head>
-<body class="bg-gray-100 min-h-screen">
-    <div class="container mx-auto px-4 py-8">
-        <h1 class="text-3xl font-bold text-gray-800 mb-8">Dashboard Monitoring Sensor Ultrasonik</h1>
-        
-        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6 mb-8">
-            <div class="bg-white rounded-lg shadow p-6">
-                <div class="text-sm text-gray-600 mb-2">Jarak Real-time</div>
-                <div class="text-3xl font-bold text-blue-600" id="realtimeDistance">-- cm</div>
-                <div class="text-xs text-gray-500 mt-2" id="realtimeTimestamp">Menunggu data...</div>
-            </div>
-            
-            <div class="bg-white rounded-lg shadow p-6">
-                <div class="text-sm text-gray-600 mb-2">Rata-rata</div>
-                <div class="text-3xl font-bold text-green-600" id="avgDistance">-- cm</div>
-            </div>
-            
-            <div class="bg-white rounded-lg shadow p-6">
-                <div class="text-sm text-gray-600 mb-2">Minimum</div>
-                <div class="text-3xl font-bold text-yellow-600" id="minDistance">-- cm</div>
-            </div>
-            
-            <div class="bg-white rounded-lg shadow p-6">
-                <div class="text-sm text-gray-600 mb-2">Maximum</div>
-                <div class="text-3xl font-bold text-red-600" id="maxDistance">-- cm</div>
+<body class="bg-gradient-to-b from-sky-100 to-white min-h-screen">
+<div class="container mx-auto px-4 py-8">
+    <header class="mb-8 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+            <h1 class="text-3xl md:text-4xl font-bold text-sky-700 flex items-center gap-2">
+                💊 Smart Pill Reminder
+            </h1>
+            <p class="text-sky-800/80 text-sm mt-1">
+                Pengingat minum obat dengan sensor ultrasonik, buzzer, servo, tombol, dan LCD.
+            </p>
+        </div>
+        <div class="bg-white/80 backdrop-blur rounded-xl shadow px-4 py-2 flex items-center gap-3">
+            <div id="connectionStatus" class="w-3 h-3 rounded-full bg-gray-400"></div>
+            <div class="text-xs text-gray-700">
+                <div id="connectionText" class="font-semibold">Menghubungkan...</div>
+                <div id="realtimeTimestamp" class="text-[11px] text-gray-500">-</div>
             </div>
         </div>
+    </header>
 
-        <div class="bg-white rounded-lg shadow p-6 mb-8">
+    <!-- Dosis berikutnya + status aktuator + jarak -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white rounded-2xl shadow p-6 border border-sky-100">
+            <div class="text-xs font-semibold text-sky-500 uppercase tracking-wide mb-2">
+                Dosis Berikutnya
+            </div>
+            <div class="text-2xl font-bold text-sky-700 mb-1" id="nextDoseTime">--:--</div>
+            <div class="text-sm text-gray-700" id="nextDoseMedicine">Menunggu jadwal...</div>
+        </div>
+
+        <div class="bg-white rounded-2xl shadow p-6 border border-sky-100">
+            <div class="text-xs font-semibold text-sky-500 uppercase tracking-wide mb-2">
+                Jarak Tangan (Ultrasonik)
+            </div>
+            <div class="text-3xl font-bold text-sky-700" id="realtimeDistance">-- cm</div>
+            <div class="text-[11px] text-gray-500 mt-1">
+                Dekatkan tangan ke alat untuk membuka servo saat alarm aktif.  
+                Buzzer akan berhenti jika tombol ditekan atau tangan terdeteksi dekat.
+            </div>
+        </div>
+    </div>
+
+    <!-- Jadwal obat + status pengingat -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-8">
+        <div class="bg-white rounded-2xl shadow p-6 border border-sky-100 lg:col-span-2">
+            <div class="flex items-center justify-between mb-4">
+                <h2 class="text-lg font-semibold text-sky-700 flex items-center gap-2">
+                    🕒 Jadwal Obat
+                </h2>
+            </div>
+
+            <form id="alarmForm" class="flex flex-col md:flex-row gap-3 mb-4">
+                <input type="time" id="alarmTimeInput" required
+                       class="border border-sky-200 rounded-lg px-3 py-2 text-sm w-full md:w-32 focus:outline-none focus:ring-2 focus:ring-sky-400">
+                <input type="text" id="alarmLabelInput" placeholder="Nama obat (wajib)"
+                       class="border border-sky-200 rounded-lg px-3 py-2 text-sm flex-1 focus:outline-none focus:ring-2 focus:ring-sky-400" required>
+                <button type="submit"
+                        class="bg-sky-500 text-white px-4 py-2 rounded-lg text-sm font-semibold hover:bg-sky-600 transition">
+                    Tambah Jadwal
+                </button>
+            </form>
+
+            <div class="overflow-x-auto rounded-xl border border-sky-100">
+                <table class="min-w-full text-sm text-left">
+                    <thead class="bg-sky-50">
+                    <tr>
+                        <th class="px-3 py-2 text-sky-700 font-semibold">Jam</th>
+                        <th class="px-3 py-2 text-sky-700 font-semibold">Nama Obat</th>
+                        <th class="px-3 py-2 text-sky-700 font-semibold">Status</th>
+                        <th class="px-3 py-2 text-sky-700 font-semibold">Aksi</th>
+                    </tr>
+                    </thead>
+                    <tbody id="alarmsTableBody">
+                    <tr>
+                        <td class="px-3 py-2" colspan="4">Memuat data...</td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistik & grafik -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-8">
+        <div class="bg-white rounded-2xl shadow p-6 border border-sky-100">
             <div class="flex justify-between items-center mb-4">
-                <h2 class="text-xl font-semibold text-gray-800">Grafik Historis</h2>
-                <select id="periodSelect" class="border border-gray-300 rounded px-3 py-1">
+                <h2 class="text-lg font-semibold text-sky-700">Grafik Jarak (Ultrasonik)</h2>
+                <select id="periodSelect" class="border border-sky-200 rounded px-3 py-1 text-sm focus:outline-none focus:ring-2 focus:ring-sky-400">
                     <option value="1h">1 Jam</option>
                     <option value="24h" selected>24 Jam</option>
                     <option value="7d">7 Hari</option>
                 </select>
             </div>
+            <div class="grid grid-cols-2 gap-4 mb-4 text-sm text-gray-700">
+                <div>
+                    <div class="text-[11px] uppercase text-sky-500 mb-1">Rata-rata</div>
+                    <div class="text-xl font-semibold text-sky-700" id="avgDistance">-- cm</div>
+                </div>
+                <div>
+                    <div class="text-[11px] uppercase text-sky-500 mb-1">Minimum / Maximum</div>
+                    <div class="text-xs text-gray-700">
+                        <span id="minDistance">-- cm</span> / <span id="maxDistance">-- cm</span>
+                    </div>
+                </div>
+            </div>
             <canvas id="historyChart"></canvas>
         </div>
 
-        <div class="bg-white rounded-lg shadow p-6">
-            <h2 class="text-xl font-semibold text-gray-800 mb-4">Status Koneksi</h2>
-            <div class="flex items-center">
-                <div id="connectionStatus" class="w-3 h-3 rounded-full bg-green-500 mr-2"></div>
-                <span id="connectionText">Aktif</span>
-            </div>
-        </div>
     </div>
+</div>
 
-    <script>
-        let historyChart = null;
+<script>
+    let historyChart = null;
+    let reactionChart = null;
+    let latestAlarms = [];
 
-        async function loadRealtimeData() {
-            try {
-                const response = await fetch('/api/realtime');
-                const data = await response.json();
-                
-                if (data.distance !== null) {
-                    document.getElementById('realtimeDistance').textContent = data.distance.toFixed(2) + ' cm';
-                    const timestamp = new Date(data.timestamp).toLocaleString('id-ID');
-                    document.getElementById('realtimeTimestamp').textContent = timestamp;
-                    document.getElementById('connectionStatus').className = 'w-3 h-3 rounded-full bg-green-500 mr-2';
-                    document.getElementById('connectionText').textContent = 'Aktif';
+    async function loadRealtimeData() {
+        try {
+            const res = await fetch('/api/realtime');
+            const data = await res.json();
+
+            if (data && data.distance !== null) {
+                document.getElementById('realtimeDistance').textContent =
+                    Number(data.distance).toFixed(2) + ' cm';
+
+                if (data.timestamp) {
+                    const ts = new Date(data.timestamp).toLocaleString('id-ID');
+                    document.getElementById('realtimeTimestamp').textContent = ts;
                 }
-            } catch (error) {
-                console.error('Error loading realtime data:', error);
-                document.getElementById('connectionStatus').className = 'w-3 h-3 rounded-full bg-red-500 mr-2';
-                document.getElementById('connectionText').textContent = 'Error';
+
+                if (data.servo_angle !== null && data.servo_angle !== undefined) {
+                    document.getElementById('servoAngle').textContent =
+                        Number(data.servo_angle).toFixed(0) + '°';
+                } else {
+                    document.getElementById('servoAngle').textContent = '--°';
+                }
+
+                const buzzerIndicator = document.getElementById('buzzerIndicator');
+                const buzzerStatusText = document.getElementById('buzzerStatusText');
+                if (data.buzzer_on === true) {
+                    buzzerIndicator.className = 'w-3 h-3 rounded-full bg-emerald-500';
+                    buzzerStatusText.textContent = 'Menyala';
+                } else if (data.buzzer_on === false) {
+                    buzzerIndicator.className = 'w-3 h-3 rounded-full bg-rose-500';
+                    buzzerStatusText.textContent = 'Mati';
+                } else {
+                    buzzerIndicator.className = 'w-3 h-3 rounded-full bg-gray-400';
+                    buzzerStatusText.textContent = 'Tidak diketahui';
+                }
+
+                const activeAlarmTime = data.active_alarm_time;
+                const activeMedicine = data.active_medicine;
+                const activeAlarmInfo = document.getElementById('activeAlarmInfo');
+                if (activeAlarmTime && activeMedicine) {
+                    activeAlarmInfo.textContent = `${activeAlarmTime} – ${activeMedicine}`;
+                } else if (activeAlarmTime) {
+                    activeAlarmInfo.textContent = activeAlarmTime;
+                } else {
+                    activeAlarmInfo.textContent = 'Tidak ada alarm aktif';
+                }
+
+                const lastAlarmTime = data.last_alarm_time;
+                const lastMedicine = data.last_medicine;
+                const lastAlarmInfo = document.getElementById('lastAlarmInfo');
+                if (lastAlarmTime && lastMedicine) {
+                    lastAlarmInfo.textContent = `${lastAlarmTime} – ${lastMedicine}`;
+                } else if (lastAlarmTime) {
+                    lastAlarmInfo.textContent = lastAlarmTime;
+                } else {
+                    lastAlarmInfo.textContent = '-';
+                }
+
+                const buttonSeconds = data.button_reaction_seconds;
+                const servoSeconds = data.servo_delay_seconds;
+
+                const buttonReactionInfo = document.getElementById('buttonReactionInfo');
+                const servoDelayInfo = document.getElementById('servoDelayInfo');
+
+                if (buttonSeconds !== null && buttonSeconds !== undefined) {
+                    buttonReactionInfo.textContent = buttonSeconds + ' detik setelah alarm bunyi (tombol ditekan / buzzer OFF)';
+                } else {
+                    buttonReactionInfo.textContent = '-';
+                }
+
+                if (servoSeconds !== null && servoSeconds !== undefined) {
+                    servoDelayInfo.textContent = servoSeconds + ' detik setelah alarm bunyi (servo bergerak / tangan dekat)';
+                } else {
+                    servoDelayInfo.textContent = '-';
+                }
+
+                document.getElementById('connectionStatus').className =
+                    'w-3 h-3 rounded-full bg-emerald-500';
+                document.getElementById('connectionText').textContent = 'Terkoneksi';
+            } else {
+                document.getElementById('connectionStatus').className =
+                    'w-3 h-3 rounded-full bg-yellow-400';
+                document.getElementById('connectionText').textContent = 'Tidak ada data';
             }
+
+            updateNextDoseCard();
+        } catch (error) {
+            console.error('Error loading realtime data:', error);
+            document.getElementById('connectionStatus').className =
+                'w-3 h-3 rounded-full bg-rose-500';
+            document.getElementById('connectionText').textContent = 'Error';
+        }
+    }
+
+    function updateNextDoseCard() {
+        if (!latestAlarms.length) {
+            document.getElementById('nextDoseTime').textContent = '--:--';
+            document.getElementById('nextDoseMedicine').textContent = 'Belum ada jadwal obat';
+            return;
         }
 
-        async function loadStatistics() {
-            try {
-                const period = document.getElementById('periodSelect').value;
-                const response = await fetch(`/api/statistics?period=${period}`);
-                const data = await response.json();
-                
-                console.log('Statistics data:', data);
-                
-                if (data.statistics.avg_distance !== null) {
-                    document.getElementById('avgDistance').textContent = parseFloat(data.statistics.avg_distance).toFixed(2) + ' cm';
-                    document.getElementById('minDistance').textContent = parseFloat(data.statistics.min_distance).toFixed(2) + ' cm';
-                    document.getElementById('maxDistance').textContent = parseFloat(data.statistics.max_distance).toFixed(2) + ' cm';
-                }
-                
-                updateChart(data.history);
-            } catch (error) {
-                console.error('Error loading statistics:', error);
+        const now = new Date();
+        const nowStr = now.toTimeString().slice(0, 5);
+
+        let next = null;
+        for (const a of latestAlarms) {
+            if (a.time_str >= nowStr && a.enabled) {
+                next = a;
+                break;
             }
         }
+        if (!next) {
+            next = latestAlarms.find(a => a.enabled) || latestAlarms[0];
+        }
 
-        function updateChart(history) {
-            const labels = history.map(h => {
-                const date = new Date(h.time_bucket);
-                return date.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        document.getElementById('nextDoseTime').textContent = next.time_str;
+        document.getElementById('nextDoseMedicine').textContent = next.medicine_name || 'Obat';
+    }
+
+    async function loadStatistics() {
+        try {
+            const period = document.getElementById('periodSelect').value;
+            const res = await fetch(`/api/statistics?period=${period}`);
+            const data = await res.json();
+
+            if (data.statistics && data.statistics.avg_distance !== null) {
+                document.getElementById('avgDistance').textContent =
+                    Number(data.statistics.avg_distance).toFixed(2) + ' cm';
+                document.getElementById('minDistance').textContent =
+                    Number(data.statistics.min_distance).toFixed(2) + ' cm';
+                document.getElementById('maxDistance').textContent =
+                    Number(data.statistics.max_distance).toFixed(2) + ' cm';
+            }
+
+            updateDistanceChart(data.history || []);
+        } catch (error) {
+            console.error('Error loading statistics:', error);
+        }
+    }
+
+    function updateDistanceChart(history) {
+        const labels = history.map(h => {
+            const date = new Date(h.time_bucket);
+            return date.toLocaleTimeString('id-ID', {
+                hour: '2-digit',
+                minute: '2-digit'
             });
-            const distances = history.map(h => parseFloat(h.avg_distance));
+        });
 
-            if (historyChart) {
-                historyChart.destroy();
+        const distances = history.map(h => Number(h.avg_distance));
+
+        if (historyChart) {
+            historyChart.destroy();
+        }
+
+        const ctx = document.getElementById('historyChart').getContext('2d');
+        historyChart = new Chart(ctx, {
+            type: 'line',
+            data: {
+                labels,
+                datasets: [{
+                    label: 'Jarak (cm)',
+                    data: distances,
+                    borderColor: 'rgb(56, 189, 248)',
+                    backgroundColor: 'rgba(56, 189, 248, 0.1)',
+                    tension: 0.4,
+                    fill: true
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { display: true, position: 'top' }
+                },
+                scales: {
+                    y: {
+                        beginAtZero: true,
+                        title: { display: true, text: 'Jarak (cm)' }
+                    },
+                    x: {
+                        title: { display: true, text: 'Waktu' }
+                    }
+                }
+            }
+        });
+    }
+
+    async function loadReactionStats() {
+        try {
+            const res = await fetch('/api/reaction_stats?period=7d');
+            const data = await res.json();
+
+            const events = data.events || [];
+            const labels = events.map(e => {
+                const t = new Date(e.created_at);
+                const timeStr = t.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+                return `${timeStr} (${e.alarm_time})`;
+            });
+
+            const buttonData = events.map(e => e.button_reaction_seconds);
+            const servoData = events.map(e => e.servo_delay_seconds);
+
+            if (reactionChart) {
+                reactionChart.destroy();
             }
 
-            const ctx = document.getElementById('historyChart').getContext('2d');
-            historyChart = new Chart(ctx, {
+            const ctx = document.getElementById('reactionChart').getContext('2d');
+            reactionChart = new Chart(ctx, {
                 type: 'line',
                 data: {
-                    labels: labels,
-                    datasets: [{
-                        label: 'Jarak (cm)',
-                        data: distances,
-                        borderColor: 'rgb(59, 130, 246)',
-                        backgroundColor: 'rgba(59, 130, 246, 0.1)',
-                        tension: 0.4,
-                        fill: true
-                    }]
+                    labels,
+                    datasets: [
+                        {
+                            label: 'Waktu Tekan Tombol (detik)',
+                            data: buttonData,
+                            borderColor: 'rgb(59, 130, 246)',
+                            backgroundColor: 'rgba(59, 130, 246, 0.15)',
+                            tension: 0.3,
+                            spanGaps: true
+                        },
+                        {
+                            label: 'Waktu Buka Servo (detik)',
+                            data: servoData,
+                            borderColor: 'rgb(16, 185, 129)',
+                            backgroundColor: 'rgba(16, 185, 129, 0.15)',
+                            tension: 0.3,
+                            spanGaps: true
+                        }
+                    ]
                 },
                 options: {
                     responsive: true,
                     plugins: {
-                        legend: {
-                            display: true,
-                            position: 'top'
-                        }
+                        legend: { display: true, position: 'top' }
                     },
                     scales: {
                         y: {
                             beginAtZero: true,
-                            title: {
-                                display: true,
-                                text: 'Jarak (cm)'
-                            }
+                            title: { display: true, text: 'Detik' }
                         },
                         x: {
-                            title: {
-                                display: true,
-                                text: 'Waktu'
-                            }
+                            title: { display: true, text: 'Waktu Alarm' }
                         }
                     }
                 }
             });
+
+            const avgButton = data.avg_button;
+            const avgServo = data.avg_servo;
+
+            document.getElementById('avgButtonTime').textContent =
+                avgButton != null ? `${avgButton.toFixed(1)} dtk` : '-- dtk';
+            document.getElementById('avgServoTime').textContent =
+                avgServo != null ? `${avgServo.toFixed(1)} dtk` : '-- dtk';
+
+        } catch (err) {
+            console.error('Error loading reaction stats:', err);
         }
+    }
 
-        document.getElementById('periodSelect').addEventListener('change', loadStatistics);
+    async function loadAlarms() {
+        try {
+            const res = await fetch('/api/alarms');
+            const alarms = await res.json();
+            latestAlarms = alarms;
+            const tbody = document.getElementById('alarmsTableBody');
+            tbody.innerHTML = '';
 
-        setInterval(loadRealtimeData, 1000);
+            if (!alarms.length) {
+                const tr = document.createElement('tr');
+                tr.innerHTML = '<td class="px-3 py-2" colspan="4">Belum ada jadwal obat</td>';
+                tbody.appendChild(tr);
+                updateNextDoseCard();
+                return;
+            }
 
-        loadRealtimeData();
-        loadStatistics();
-        setInterval(loadStatistics, 30000);
-    </script>
+            alarms.forEach(a => {
+                const tr = document.createElement('tr');
+                tr.className = 'border-b';
+
+                tr.innerHTML = `
+                    <td class="px-3 py-2">${a.time_str}</td>
+                    <td class="px-3 py-2">${a.medicine_name || '-'}</td>
+                    <td class="px-3 py-2">
+                        <span class="px-2 py-1 rounded text-xs ${
+                            a.enabled ? 'bg-emerald-100 text-emerald-700' : 'bg-gray-200 text-gray-600'
+                        }">
+                            ${a.enabled ? 'Aktif' : 'Nonaktif'}
+                        </span>
+                    </td>
+                    <td class="px-3 py-2 space-x-2">
+                        <button data-id="${a.id}" data-enabled="${a.enabled}"
+                            class="toggleAlarmBtn text-xs px-2 py-1 rounded border border-sky-500 text-sky-600 hover:bg-sky-50">
+                            ${a.enabled ? 'Nonaktifkan' : 'Aktifkan'}
+                        </button>
+                        <button data-id="${a.id}"
+                            class="deleteAlarmBtn text-xs px-2 py-1 rounded border border-rose-500 text-rose-600 hover:bg-rose-50">
+                            Hapus
+                        </button>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.querySelectorAll('.toggleAlarmBtn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    await fetch(`/api/alarms/${id}/toggle`, { method: 'POST' });
+                    loadAlarms();
+                });
+            });
+
+            document.querySelectorAll('.deleteAlarmBtn').forEach(btn => {
+                btn.addEventListener('click', async () => {
+                    const id = btn.getAttribute('data-id');
+                    if (confirm('Hapus jadwal obat ini?')) {
+                        await fetch(`/api/alarms/${id}`, { method: 'DELETE' });
+                        loadAlarms();
+                    }
+                });
+            });
+
+            updateNextDoseCard();
+        } catch (err) {
+            console.error('Error loading alarms:', err);
+        }
+    }
+
+    document.getElementById('alarmForm').addEventListener('submit', async e => {
+        e.preventDefault();
+        const timeInput = document.getElementById('alarmTimeInput');
+        const labelInput = document.getElementById('alarmLabelInput');
+
+        const time_str = timeInput.value;
+        const medicine_name = labelInput.value.trim();
+
+        if (!time_str || !medicine_name) return;
+
+        await fetch('/api/alarms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ time_str, medicine_name })
+        });
+
+        timeInput.value = '';
+        labelInput.value = '';
+        loadAlarms();
+    });
+
+    document.getElementById('periodSelect')
+        .addEventListener('change', loadStatistics);
+
+    setInterval(loadRealtimeData, 1000);
+    setInterval(loadStatistics, 30000);
+    setInterval(loadAlarms, 60000);
+    setInterval(loadReactionStats, 60000);
+
+    loadRealtimeData();
+    loadStatistics();
+    loadAlarms();
+    loadReactionStats();
+</script>
 </body>
 </html>
